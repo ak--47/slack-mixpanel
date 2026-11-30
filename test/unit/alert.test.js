@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import {
   notifyFailure, loadFailures, alertFromLog, markAlertHandled, flushAlerts,
-  logAlertsEnabled, _resetAlertsForTests, CAP_PER_HOUR, installCrashAlerts, normalizeTitle
+  logAlertsEnabled, _resetAlertsForTests, CAP_PER_HOUR, installCrashAlerts, normalizeTitle,
+  actorOf, REPO_URL
 } from '../../src/services/alert.js';
 import logger from '../../src/utils/logger.js';
 import { EventEmitter } from 'node:events';
@@ -47,15 +48,17 @@ describe('alert service', () => {
     const text = JSON.parse(init.body).text;
     const lines = text.split('\n');
     expect(lines[0]).toBe(':rotating_light: *Slack Mixpanel — boom*');
-    expect(lines[1]).toBe('*WHO:* —');
-    expect(lines[2]).toBe('*WHAT:* all / POST /mixpanel-all / 500');
-    expect(lines[3]).toMatch(/^\*WHERE:\* test\/unit\/alert\.test\.js @ \d+$/);
-    expect(lines[4]).toMatch(/^\*WHEN:\* \d\d\/\d\d\/\d\d @ \d{1,2}:\d\d [AP]M ET$/);
+    expect(lines[1]).toBe('*WHO:* _unknown caller_');
+    expect(lines[2]).toBe('*WHAT:* `all` / `POST /mixpanel-all` · `500` Internal Server Error');
+    expect(lines[3]).toMatch(/^\*WHERE:\* <https:\/\/github\.com\/ak--47\/slack-mixpanel\/blob\/main\/test\/unit\/alert\.test\.js#L(\d+)\|test\/unit\/alert\.test\.js:\1>$/);
+    expect(lines[4]).toMatch(/^\*WHEN:\* [A-Z][a-z]+day \d\d\/\d\d\/\d\d @ \d{1,2}:\d\d [AP]M ET$/);
     expect(lines[5]).toBe('*WHY:*');
     expect(lines[6]).toBe('> Error: boom');
-    expect(lines.at(-1)).toMatch(/^<https:\/\/console\.cloud\.google\.com\/logs\/query.*project=mixpanel-gtm-training\|View logs in GCP>$/);
+    expect(lines[7]).toBe('```');
+    expect(lines[8]).toMatch(/^at .*test\/unit\/alert\.test\.js:\d+:\d+\)?$/);
+    expect(lines.at(-1)).toMatch(/^<https:\/\/console\.cloud\.google\.com\/logs\/query.*project=mixpanel-gtm-training\|logs>$/);
     expect(text).toContain(encodeURIComponent('resource.labels.service_name="slack-mixpanel-analytics"'));
-    expect(text).not.toMatch(/K_REVISION|```|\(test\)/);
+    expect(text).not.toMatch(/K_REVISION|\(test\)/);
   });
 
   it('formats a load failure message: first line is the title, the rest is WHY', async () => {
@@ -66,7 +69,7 @@ describe('alert service', () => {
     await notifyFailure('members', 'Mixpanel upload failed after retries:\nmembers profiles: bad creds');
     const text = bodies(fetchMock)[0];
     expect(text).toContain(':rotating_light: *Slack Mixpanel — Mixpanel upload failed after retries:*');
-    expect(text).toContain('*WHAT:* members / POST /mixpanel-members\n');
+    expect(text).toContain('*WHAT:* `members` / `POST /mixpanel-members` · `Error` job failed\n');
     expect(text).toContain('*WHERE:* —');
     expect(text).toContain('*WHY:*\n> members profiles: bad creds');
   });
@@ -78,10 +81,10 @@ describe('alert service', () => {
       file: 'src/index.js', line: 12, detail: 'Error: boom', atMs, notes: ['+3 more since 11:02 PM']
     })).toBe([
       ':rotating_light: *Slack Mixpanel — boom*',
-      '*WHO:* —',
-      '*WHAT:* all / POST /mixpanel-all / 500',
-      '*WHERE:* src/index.js @ 12',
-      '*WHEN:* 11/26/26 @ 11:15 PM ET · +3 more since 11:02 PM',
+      '*WHO:* _unknown caller_',
+      '*WHAT:* `all` / `POST /mixpanel-all` · `500` Internal Server Error',
+      '*WHERE:* src/index.js:12',
+      '*WHEN:* Thursday 11/26/26 @ 11:15 PM ET · +3 more since 11:02 PM',
       '*WHY:*',
       '> Error: boom'
     ].join('\n'));
@@ -131,7 +134,7 @@ describe('alert service', () => {
 
     const texts = bodies(fetchMock);
     expect(texts).toHaveLength(3);
-    expect(texts[2]).toContain('*WHEN:* 11/26/26 @ 11:33 PM ET · +2 more since 11:02 PM');
+    expect(texts[2]).toContain('*WHEN:* Thursday 11/26/26 @ 11:33 PM ET · +2 more since 11:02 PM');
   });
 
   it(`caps posts at ${CAP_PER_HOUR} per rolling hour and reports the held count`, async () => {
@@ -185,10 +188,12 @@ describe('alert service', () => {
     const texts = bodies(fetchMock);
     expect(texts).toHaveLength(2);
     expect(texts[0]).toContain(':rotating_light: *Slack Mixpanel — [EXTRACT] 3/5 ❌ rate limited*');
-    expect(texts[0]).toContain('*WHAT:* EXTRACT\n');
+    expect(texts[0]).toContain('*WHO:* _unknown caller_\n');
+    expect(texts[0]).toContain('*WHAT:* `EXTRACT` · `Error` job failed\n');
     expect(texts[1]).toContain(':rotating_light: *Slack Mixpanel — Uncaught Exception: kaboom*');
     expect(texts[1]).toContain('> Error: kaboom');
-    expect(texts[1]).toMatch(/\*WHERE:\* test\/unit\/alert\.test\.js @ \d+/);
+    expect(texts[1]).toContain('*WHO:* `startup` (internal)\n');
+    expect(texts[1]).toMatch(/\*WHERE:\* <https:\/\/github\.com\/ak--47\/slack-mixpanel\/blob\/main\/test\/unit\/alert\.test\.js#L\d+\|test\/unit\/alert\.test\.js:\d+>/);
   });
 
   describe('review fixes', () => {
@@ -262,7 +267,7 @@ describe('alert service', () => {
       prodOnCloudRun(fetchMock);
       await notifyFailure('all', new Error('boom'), { status: 500 });
       const text = bodies(fetchMock)[0];
-      expect(text).toContain('View logs in GCP');
+      expect(text).toMatch(/\|logs>$/);
       expect(text).not.toContain(encodeURIComponent('severity>=ERROR'));
       expect(text).toContain(encodeURIComponent('resource.labels.service_name='));
     });
@@ -318,6 +323,45 @@ describe('alert service', () => {
       expect(all).not.toMatch(/sekrit|Authorization|token/);
       expect(all).toContain('Unhandled Rejection: [AxiosLikeError]');
       expect(all).toContain('[X] plain [Object]');
+    });
+  });
+
+  describe('caller wiring: actor and repoUrl', () => {
+    it('actorOf: Cloud Scheduler header means cron; anything else is unknown', () => {
+      expect(actorOf({ get: (h) => (h === 'x-cloudscheduler' ? 'true' : undefined) })).toBe('cron');
+      expect(actorOf({ headers: { 'x-cloudscheduler': 'true' } })).toBe('cron');
+      expect(actorOf({ get: () => undefined })).toBeUndefined();
+      expect(actorOf({ headers: {} })).toBeUndefined();
+    });
+
+    it('notifyFailure passes the actor through to WHO', async () => {
+      process.env.slack_failure_webhook = HOOK;
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      vi.stubGlobal('fetch', fetchMock);
+      await notifyFailure('members', new Error('boom'), { status: 500, actor: 'cron' });
+      await notifyFailure('channels', 'Mixpanel upload failed after retries:\nchannels events: x', { actor: undefined });
+      const [a, b] = bodies(fetchMock);
+      expect(a).toContain('*WHO:* `cron` (internal)\n');
+      expect(b).toContain('*WHO:* _unknown caller_\n');
+    });
+
+    it('index.js handlers pass actorOf(req) on every notifyFailure call', () => {
+      const src = readFileSync(new URL('../../src/index.js', import.meta.url), 'utf8');
+      const calls = src.match(/notifyFailure\([^;]*\);/g) || [];
+      expect(calls).toHaveLength(6);
+      for (const c of calls) expect(c).toContain('actor: actorOf(req)');
+    });
+
+    it('repoUrl maps the container root to the repo root (Dockerfile copies src/ to /usr/src/app/src/)', () => {
+      expect(REPO_URL).toBe('https://github.com/ak--47/slack-mixpanel/blob/main');
+      const dockerfile = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+      expect(dockerfile).toMatch(/^WORKDIR \/usr\/src\/app$/m);
+      expect(dockerfile).toMatch(/^COPY src\/ \.\/src\/$/m);
+      const text = formatAlert({
+        service: 'Slack Mixpanel', title: 'x', repoUrl: REPO_URL, atMs: 0,
+        stack: 'Error: x\n    at run (/usr/src/app/src/jobs/load.js:7:1)'
+      });
+      expect(text).toContain('*WHERE:* <https://github.com/ak--47/slack-mixpanel/blob/main/src/jobs/load.js#L7|src/jobs/load.js:7>');
     });
   });
 
