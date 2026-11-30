@@ -51,7 +51,7 @@ describe('alert service', () => {
     expect(lines[1]).toBe('*WHO:* _unknown caller_');
     expect(lines[2]).toBe('*WHAT:* `all` / `POST /mixpanel-all` · `500` Internal Server Error');
     expect(lines[3]).toMatch(/^\*WHERE:\* <https:\/\/github\.com\/ak--47\/slack-mixpanel\/blob\/main\/test\/unit\/alert\.test\.js#L(\d+)\|test\/unit\/alert\.test\.js:\1>$/);
-    expect(lines[4]).toMatch(/^\*WHEN:\* [A-Z][a-z]+day \d\d\/\d\d\/\d\d @ \d{1,2}:\d\d [AP]M ET$/);
+    expect(lines[4]).toMatch(/^\*WHEN:\* \d\d\/\d\d\/\d\d: [A-Z][a-z]+day @ \d{1,2}:\d\d [AP]M ET$/);
     expect(lines[5]).toBe('*WHY:*');
     expect(lines[6]).toBe('> Error: boom');
     expect(lines[7]).toBe('```');
@@ -84,7 +84,7 @@ describe('alert service', () => {
       '*WHO:* _unknown caller_',
       '*WHAT:* `all` / `POST /mixpanel-all` · `500` Internal Server Error',
       '*WHERE:* src/index.js:12',
-      '*WHEN:* Thursday 11/26/26 @ 11:15 PM ET · +3 more since 11:02 PM',
+      '*WHEN:* 11/26/26: Thursday @ 11:15 PM ET · +3 more since 11:02 PM',
       '*WHY:*',
       '> Error: boom'
     ].join('\n'));
@@ -134,7 +134,7 @@ describe('alert service', () => {
 
     const texts = bodies(fetchMock);
     expect(texts).toHaveLength(3);
-    expect(texts[2]).toContain('*WHEN:* Thursday 11/26/26 @ 11:33 PM ET · +2 more since 11:02 PM');
+    expect(texts[2]).toContain('*WHEN:* 11/26/26: Thursday @ 11:33 PM ET · +2 more since 11:02 PM');
   });
 
   it(`caps posts at ${CAP_PER_HOUR} per rolling hour and reports the held count`, async () => {

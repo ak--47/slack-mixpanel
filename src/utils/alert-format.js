@@ -6,7 +6,7 @@
  *   *WHO:* `aaron@mixpanel.com` / `3276012`
  *   *WHAT:* `runner` / `POST /api/run` · `500` Internal Server Error
  *   *WHERE:* <https://github.com/mixpanel/dm4/blob/main/server/v5/runner.js#L212|server/v5/runner.js:212>
- *   *WHEN:* Thursday 11/26/26 @ 11:15 PM ET · +3 more since 11:02 PM
+ *   *WHEN:* 11/26/26: Thursday @ 11:15 PM ET · +3 more since 11:02 PM
  *   *WHY:*
  *   > TypeError: Cannot read properties of undefined (reading 'events')
  *   ```
@@ -62,8 +62,8 @@ function codeJoin(parts) {
 }
 
 /**
- * '11/26/26 @ 11:15 PM' in America/New_York. withDate adds the weekday:
- * 'Thursday 11/26/26 @ 11:15 PM'.
+ * '11:15 PM' in America/New_York. withDate adds the date and weekday:
+ * '11/26/26: Thursday @ 11:15 PM'.
  * @param {number} ms
  * @param {boolean} [withDate]
  */
@@ -76,7 +76,7 @@ export function etTime(ms, withDate = true) {
 		}).formatToParts(d).map(p => [p.type, p.value])
 	);
 	const time = `${parts.hour}:${parts.minute} ${String(parts.dayPeriod).toUpperCase()}`;
-	return withDate ? `${parts.weekday} ${parts.month}/${parts.day}/${parts.year} @ ${time}` : time;
+	return withDate ? `${parts.month}/${parts.day}/${parts.year}: ${parts.weekday} @ ${time}` : time;
 }
 
 /** Make a stack path repo-relative: strip file://, cwd, and container roots. @param {string} file */
