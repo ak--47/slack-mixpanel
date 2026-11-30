@@ -116,8 +116,10 @@ function isFrame(l) {
  */
 function errorName(text) {
 	const first = text.trim().split('\n')[0] || '';
-	const m = first.match(/^(?:[\w$.]*Error:\s*)?([A-Z][A-Z0-9_]{2,}):/) || first.match(/^([A-Za-z_$][\w$.]*(?:Error|Exception))\b/);
-	return m ? m[1] : 'Error';
+	const c = first.match(/^(?:[\w$.]*Error:\s*)?(E[A-Z0-9]{2,}|[A-Z][A-Z0-9]*_[A-Z0-9_]+):/);
+	if (c && c[1] !== 'ERROR') return c[1];
+	const k = first.match(/^([A-Za-z_$][\w$.]*(?:Error|Exception))\b/);
+	return k ? k[1] : 'Error';
 }
 
 /**
