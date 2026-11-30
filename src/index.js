@@ -5,7 +5,7 @@ import * as akTools from 'ak-tools';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import logger from './utils/logger.js';
-import { notifyFailure, loadFailures, markAlertHandled, installCrashAlerts } from './services/alert.js';
+import { notifyFailure, loadFailures, markAlertHandled, installCrashAlerts, actorOf } from './services/alert.js';
 
 dotenv.config();
 dayjs.extend(utc);
@@ -170,7 +170,7 @@ app.post('/mixpanel-members', async (req, res) => {
 
 		const failures = loadFailures(result);
 		if (failures.length > 0) {
-			await notifyFailure('members', `Mixpanel upload failed after retries:\n${failures.join('\n')}`);
+			await notifyFailure('members', `Mixpanel upload failed after retries:\n${failures.join('\n')}`, { actor: actorOf(req) });
 		}
 
 		res.status(200).json({
@@ -189,7 +189,7 @@ app.post('/mixpanel-members', async (req, res) => {
 		const isValidationError = error.message.includes('Parameter') || error.message.includes('mutually exclusive');
 
 		if (!isValidationError) {
-			await notifyFailure('members', error, { status: 500 });
+			await notifyFailure('members', error, { status: 500, actor: actorOf(req) });
 		}
 
 		res.status(isValidationError ? 400 : 500).json({
@@ -221,7 +221,7 @@ app.post('/mixpanel-channels', async (req, res) => {
 
 		const failures = loadFailures(result);
 		if (failures.length > 0) {
-			await notifyFailure('channels', `Mixpanel upload failed after retries:\n${failures.join('\n')}`);
+			await notifyFailure('channels', `Mixpanel upload failed after retries:\n${failures.join('\n')}`, { actor: actorOf(req) });
 		}
 
 		res.status(200).json({
@@ -240,7 +240,7 @@ app.post('/mixpanel-channels', async (req, res) => {
 		const isValidationError = error.message.includes('Parameter') || error.message.includes('mutually exclusive');
 
 		if (!isValidationError) {
-			await notifyFailure('channels', error, { status: 500 });
+			await notifyFailure('channels', error, { status: 500, actor: actorOf(req) });
 		}
 
 		res.status(isValidationError ? 400 : 500).json({
@@ -272,7 +272,7 @@ app.post('/mixpanel-all', async (req, res) => {
 
 		const failures = loadFailures(result);
 		if (failures.length > 0) {
-			await notifyFailure('all', `Mixpanel upload failed after retries:\n${failures.join('\n')}`);
+			await notifyFailure('all', `Mixpanel upload failed after retries:\n${failures.join('\n')}`, { actor: actorOf(req) });
 		}
 
 		res.status(200).json({
@@ -291,7 +291,7 @@ app.post('/mixpanel-all', async (req, res) => {
 		const isValidationError = error.message.includes('Parameter') || error.message.includes('mutually exclusive');
 
 		if (!isValidationError) {
-			await notifyFailure('all', error, { status: 500 });
+			await notifyFailure('all', error, { status: 500, actor: actorOf(req) });
 		}
 
 		res.status(isValidationError ? 400 : 500).json({

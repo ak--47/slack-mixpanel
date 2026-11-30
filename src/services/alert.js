@@ -20,6 +20,8 @@ import { formatAlert, logsExplorerUrl, etTime } from '../utils/alert-format.js';
 export const SERVICE_NAME = 'Slack Mixpanel';
 export const GCP_PROJECT = 'mixpanel-gtm-training';
 export const DEFAULT_CLOUD_RUN_SERVICE = 'slack-mixpanel-analytics';
+// Dockerfile: WORKDIR /usr/src/app + `COPY src/ ./src/`, so /usr/src/app/src/x.js is src/x.js in the repo.
+export const REPO_URL = 'https://github.com/ak--47/slack-mixpanel/blob/main';
 export const DEDUPE_WINDOW_MS = 30 * 60_000;
 export const CAP_PER_HOUR = 20;
 const HOUR_MS = 60 * 60_000;
@@ -108,6 +110,7 @@ function admit(input, now) {
 	return formatAlert({
 		...input,
 		service: SERVICE_NAME,
+		repoUrl: REPO_URL,
 		atMs: now,
 		notes,
 		// This service logs plain text to stderr, which Cloud Run stores with no
@@ -165,11 +168,22 @@ function describe(errorOrMessage) {
 }
 
 /**
+ * Who triggered a request: Cloud Scheduler sends `X-CloudScheduler: true`.
+ * Anything else (a manual run with an identity token) is left unknown.
+ * @param {{get?: (name: string) => string | undefined, headers?: Record<string, unknown>}} req
+ * @returns {string | undefined}
+ */
+export function actorOf(req) {
+	const v = typeof req?.get === 'function' ? req.get('x-cloudscheduler') : req?.headers?.['x-cloudscheduler'];
+	return v ? 'cron' : undefined;
+}
+
+/**
  * Post a pipeline failure to the Slack webhook in `slack_failure_webhook`.
  * Never throws: an alert failure is logged and must not hide the original error.
  * @param {string} pipeline - Pipeline name (members, channels, all)
  * @param {Error | string} errorOrMessage - What failed
- * @param {{path?: string, status?: number}} [opts] - Request route and HTTP status
+ * @param {{path?: string, status?: number, actor?: string}} [opts] - Request route, HTTP status, and who triggered it (actorOf)
  * @returns {Promise<boolean>} true if Slack accepted the message
  */
 export async function notifyFailure(pipeline, errorOrMessage, opts = {}) {
@@ -184,7 +198,8 @@ export async function notifyFailure(pipeline, errorOrMessage, opts = {}) {
 			...describe(errorOrMessage),
 			component: pipeline,
 			path: opts.path || `POST /mixpanel-${pipeline}`,
-			status: opts.status
+			status: opts.status,
+			actor: opts.actor
 		}, Date.now());
 		if (!text) return false;
 		return await track(post(webhook, text));
@@ -219,6 +234,8 @@ export function alertFromLog(args) {
 		if (err) markAlertHandled(err);
 		const out = admit({
 			title,
+			// installCrashAlerts logs crashes with these prefixes: a process-level crash
+			actor: /^(Uncaught Exception|Unhandled Rejection):/.test(first) ? 'startup' : undefined,
 			component: tag ? tag[1] : undefined,
 			detail: detail || undefined,
 			stack: err?.stack
